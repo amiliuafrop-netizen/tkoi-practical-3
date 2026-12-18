@@ -49,16 +49,29 @@ function choose(){picked=null;app.innerHTML='<h2>Частина II. Компле
 app.querySelectorAll('[data-variant]').forEach(b=>b.onclick=()=>{picked=Number(b.dataset.variant);app.querySelectorAll('[data-variant]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b))});document.getElementById('confirm').disabled=false});
 on('back',()=>go(1));on('confirm',()=>{if(picked){state.variant=picked;save();render();window.scrollTo(0,0)}})}
 function kkr(){if(!state.variant)return choose();let v=DATA.variants[state.variant-1];
-app.innerHTML='<h2>ККР. Варіант '+state.variant+'</h2><p class="small">Дайте відповіді на два тести й письмове питання. Готовий PDF прикріпіть до завдання в Google Класі.</p>'+
+app.innerHTML='<h2>ККР. Варіант '+state.variant+'</h2><p class="small">Дайте відповіді на два тести й письмове питання. Після формування PDF змінити відповіді буде неможливо. Готовий PDF прикріпіть до завдання в Google Класі.</p>'+
 v.tests.map((q,i)=>question(q,'k'+i,i+1)).join('')+
 '<fieldset><legend>Питання 3. Письмова відповідь</legend><p>'+esc(v.written)+'</p><label class="field">Ваша відповідь<textarea id="written" maxlength="12000" placeholder="Поясніть своїми словами">'+esc(state.written)+'</textarea></label></fieldset>'+
 '<div class="actions"><button id="back">До семінару</button><button class="primary" id="finish">Сформувати звіт у PDF</button></div>';
 bindRadios();document.getElementById('written').oninput=e=>{state.written=e.target.value;save()};
-on('back',()=>go(1));on('finish',()=>{if(state.answers.k0==null||state.answers.k1==null||!state.written.trim())return fail('Заповніть обидва тести та письмову відповідь.');clearError();try{makePDF(state)}catch(e){console.error(e);app.innerHTML=report(state);window.print();render()}})}
+on('back',()=>go(1));on('finish',()=>{if(state.answers.k0==null||state.answers.k1==null||!state.written.trim())return fail('Заповніть обидва тести та письмову відповідь.');state.done=true;go(3);exportPDF()})}
+function exportPDF(){try{makePDF(state)}catch(e){console.error(e);app.innerHTML=report(state);window.print();render()}}
 
+function marks(s){
+ const count=(questions,key)=>questions.filter((_,i)=>s.answers[key+i]===0).length;
+ return ['Семінар № 2 — '+count(DATA.seminar,'s')+' / 12',
+ 'ККР (тести) — '+4*count(DATA.variants[s.variant-1].tests,'k')+' / 8',
+ 'Письмову відповідь викладач оцінить у Google Classroom (до 4 балів).'];
+}
+function result(){
+ steps.hidden=true;
+ app.innerHTML='<h2>Результати тестів</h2>'+marks(state).map(line=>'<p>'+line+'</p>').join('')+
+ '<p>Прикріпіть PDF до завдання в Google Classroom.</p><button class="primary" id="again">Завантажити PDF повторно</button>';
+ on('again',exportPDF);
+}
 function selected(q,id,s){return q[(s.answers[id]??-1)+1]??'Відповідь відсутня'}
 function report(s){let v=DATA.variants[s.variant-1],p=s.person;
-return '<article id="report"><h2 class="center">Відомості про виконану роботу</h2><p><b>Дисципліна</b> Вступ до спеціальності</p><p><b>Здобувач освіти</b> '+esc([p.surname,p.name,p.patronymic].filter(Boolean).join(' '))+'</p><p><b>Група</b> '+esc(p.group)+' &nbsp; <b>Дата</b> '+esc(p.date)+'</p>'+
+return '<article id="report"><h2 class="center">Відомості про виконану роботу</h2><p>'+marks(s).join('<br>')+'</p><p><b>Дисципліна</b> Вступ до спеціальності</p><p><b>Здобувач освіти</b> '+esc([p.surname,p.name,p.patronymic].filter(Boolean).join(' '))+'</p><p><b>Група</b> '+esc(p.group)+' &nbsp; <b>Дата</b> '+esc(p.date)+'</p>'+
 '<h3>І. Семінар № 2</h3><table><thead><tr><th>Питання</th><th>Відповідь</th></tr></thead><tbody>'+s.order.map(i=>'<tr><td>'+esc(DATA.seminar[i][0])+'</td><td>'+esc(selected(DATA.seminar[i],'s'+i,s))+'</td></tr>').join('')+'</tbody></table>'+
 '<h3>ІІ. ККР. Варіант '+s.variant+'</h3><table><thead><tr><th>Питання</th><th>Відповідь</th></tr></thead><tbody>'+v.tests.map((q,i)=>'<tr><td>'+esc(q[0])+'</td><td>'+esc(selected(q,'k'+i,s))+'</td></tr>').join('')+'</tbody></table>'+
 '<p><b>Питання 3</b> '+esc(v.written)+'</p><p class="answer">'+esc(s.written)+'</p></article>'}
@@ -108,6 +121,7 @@ function makePDF(s){
  paragraph('Звіт про виконану роботу',true,18);
  paragraph([p.surname,p.name,p.patronymic].filter(Boolean).join(' '),true);
  paragraph('Група '+p.group+'     •     '+p.date.split('-').reverse().join('.'));
+ marks(s).forEach((line,i)=>paragraph(line,i<2,12,4));
  paragraph('І. Семінар № 2',true,15);
  s.order.forEach((i,n)=>pair(DATA.seminar[i],'s'+i,n+1));
  room(240);paragraph('ІІ. Комплексна контрольна робота. Варіант '+s.variant,true,15);
@@ -143,6 +157,6 @@ function makePDF(s){
 
 
 
-function render(){clearError();steps.hidden=false;stepsView();if(state.step===0)identity();else if(state.step===1)seminar();else if(state.step===2)kkr();else if(state.step===3&&state.done)go(2);else{state=fresh();identity()}}
+function render(){clearError();steps.hidden=false;stepsView();if(state.step===0)identity();else if(state.step===1)seminar();else if(state.step===2)kkr();else if(state.step===3&&state.done)result();else{state=fresh();identity()}}
 render();
 </script></body></html>
